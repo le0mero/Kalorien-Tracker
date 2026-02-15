@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalorien Tracker</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #f4f4f4;
+            padding: 30px;
+        }
+
+        .box {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            max-width: 400px;
+            margin: auto;
+        }
+
+        h1 { color: #4CAF50; }
+
+        input[type="number"], input[type="range"] {
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        button {
+            margin-top: 15px;
+            padding: 10px 20px;
+            border: none;
+            background: #4CAF50;
+            color: white;
+            font-size: 16px;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        .reset {
+            background: #e74c3c;
+        }
+
+        .progress-container {
+            background: #ddd;
+            border-radius: 20px;
+            margin-top: 20px;
+            height: 25px;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background: #4CAF50;
+            transition: width 0.3s;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        /* Pop-up Styles */
+        #goalPopup {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            text-align: center;
+            z-index: 1000;
+        }
+
+        #goalPopup img {
+            width: 200px;
+            border-radius: 10px;
+            margin-top: 10px;
+        }
+
+    </style>
+</head>
+<body>
+
+<h1>Kalorien Tracker zum Mästen</h1>
+<h2>You have to eat more! - Rich Piana</h2>
+
+<div id="setupScreen" class="box hidden">
+    <h2>Tagesziel festlegen</h2>
+    <input type="number" id="goalInput" placeholder="z.B. 2500">
+    <button onclick="saveGoal()">Speichern</button>
+</div>
+
+<!-- Main Screen -->
+<div id="mainScreen" class="box hidden">
+    <p>Ziel: <span id="goalDisplay"></span> kcal</p>
+    <button onclick="editGoal()">Ziel bearbeiten</button>
+    <p>Heute: <span id="currentCalories"></span> kcal</p>
+
+    <input type="range" id="slider" min="0" max="1000" value="0">
+    <p id="sliderValue">0 kcal</p>
+
+    <button onclick="addCalories()">Hinzufügen</button>
+    <button class="reset" onclick="resetDay()">Reset</button>
+
+    <div class="progress-container">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+</div>
+
+<!-- Pop-up für Ziel erreicht -->
+<div id="goalPopup" class="hidden">
+    <h2>🎉 Glückwunsch!</h2>
+    <p>Du hast dein Tagesziel erreicht!</p>
+    <img src="https://media1.giphy.com/media/v1.Y2lkPTc5MGI3NjExdm1sMWxiYnFxNDZkcGl1bGxodGkyYXJyOWFubnBsN2pyYmxneXF0dyZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/U2NTI0lSyIEGscoYzN/giphy.gif" alt="Feier">
+    <br>
+    <button onclick="closePopup()">Schließen</button>
+</div>
+
+<script>
+    const setupScreen = document.getElementById("setupScreen");
+    const mainScreen = document.getElementById("mainScreen");
+    const goalDisplay = document.getElementById("goalDisplay");
+    const currentCalories = document.getElementById("currentCalories");
+    const slider = document.getElementById("slider");
+    const sliderValue = document.getElementById("sliderValue");
+    const progressBar = document.getElementById("progressBar");
+    const goalPopup = document.getElementById("goalPopup");
+
+    let goal = localStorage.getItem("goal");
+    let calories = localStorage.getItem("calories");
+    let savedDate = localStorage.getItem("date");
+    const today = new Date().toDateString();
+
+    // Neuer Tag → Kalorien resetten und Ziel erreicht Flag entfernen
+    if (savedDate !== today) {
+        calories = 0;
+        localStorage.setItem("calories", 0);
+        localStorage.setItem("date", today);
+        localStorage.removeItem("goalReachedToday");
+    }
+
+    // Setup oder Main anzeigen
+    if (!goal) {
+        setupScreen.classList.remove("hidden");
+    } else {
+        mainScreen.classList.remove("hidden");
+        loadMainScreen();
+    }
+
+    // Ziel speichern
+    function saveGoal() {
+        goal = document.getElementById("goalInput").value;
+        if (!goal || goal <= 0) return;
+
+        localStorage.setItem("goal", goal);
+        localStorage.setItem("calories", 0);
+        localStorage.setItem("date", today);
+        localStorage.removeItem("goalReachedToday");
+
+        setupScreen.classList.add("hidden");
+        mainScreen.classList.remove("hidden");
+        calories = 0;
+        loadMainScreen();
+    }
+
+    // Hauptscreen laden
+    function loadMainScreen() {
+        goalDisplay.textContent = goal;
+        currentCalories.textContent = calories || 0;
+        updateProgress();
+    }
+
+    // Slider Wert anzeigen
+    slider.oninput = function() {
+        sliderValue.textContent = this.value + " kcal";
+    }
+
+    // Kalorien hinzufügen
+    function addCalories() {
+        calories = parseInt(calories || 0) + parseInt(slider.value);
+        localStorage.setItem("calories", calories);
+        currentCalories.textContent = calories;
+        slider.value = 0;
+        sliderValue.textContent = "0 kcal";
+        updateProgress();
+
+        checkGoal(); // prüfen ob Ziel erreicht
+    }
+
+    // Fortschrittsbalken aktualisieren
+    function updateProgress() {
+        let percent = (calories / goal) * 100;
+        if (percent > 100) percent = 100;
+        progressBar.style.width = percent + "%";
+    }
+
+    // Tages-Reset
+    function resetDay() {
+        if (!confirm("Willst du wirklich die heutigen Kalorien zurücksetzen?")) return;
+
+        calories = 0;
+        localStorage.setItem("calories", 0);
+        localStorage.setItem("date", today);
+        localStorage.removeItem("goalReachedToday");
+        currentCalories.textContent = 0;
+        updateProgress();
+    }
+
+    // Ziel erreicht prüfen
+    function checkGoal() {
+        if (calories >= goal && !localStorage.getItem("goalReachedToday")) {
+            goalPopup.classList.remove("hidden");
+            localStorage.setItem("goalReachedToday", "true");
+        }
+    }
+
+    // Pop-up schließen
+    function closePopup() {
+        goalPopup.classList.add("hidden");
+    }
+
+    // Ziel bearbeiten
+    function editGoal() {
+        let newGoal = prompt("Neues Tagesziel eingeben:", goal);
+        if (newGoal && newGoal > 0) {
+            goal = newGoal;
+            localStorage.setItem("goal", goal);
+            goalDisplay.textContent = goal;
+
+            // Optional: Fortschritt beibehalten
+            updateProgress();
+
+            // Pop-up wieder aktivierbar
+            localStorage.removeItem("goalReachedToday");
+        }
+    }
+</script>
+
+</body>
+</html>
